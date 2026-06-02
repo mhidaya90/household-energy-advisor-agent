@@ -1,0 +1,151 @@
+# [Project Name] — Master Project Brief
+# TEMPLATE — Copy to CLAUDE.md and fill in every section before running any agent.
+
+## 1. What this project does
+[One paragraph describing the domain, purpose, and key capabilities]
+
+## 2. Technology stack
+Backend:   [language + framework]  e.g. Java 21 + Spring Boot 3.3
+ORM:       [ORM tool]              e.g. Spring Data JPA + Hibernate
+Database:  [DB technology]         e.g. PostgreSQL 16
+Frontend:  [framework] or none     e.g. React 18 + TypeScript
+Testing:   [test framework]        e.g. JUnit 5 + Mockito + Testcontainers
+CI/CD:     [pipeline tool]         e.g. GitHub Actions
+
+## 3. Hard constraints
+- [List anything that cannot be changed — existing DB schema, auth provider, API contracts, etc.]
+
+## 4. Project structure
+[Folder layout — one line per folder describing what lives there]
+
+## 5. Conventions
+[Any naming or structural conventions the team already follows]
+
+## 6. Known technical debt (brownfield only — delete for greenfield)
+[Describe what is there but should not be — helps agents avoid reinforcing bad patterns]
+
+---
+
+## 7. Orchestrator Protocol (MANDATORY — do not delete or modify)
+
+This section governs how the Orchestrator Agent must behave when running any sprint.
+Every rule below is a hard constraint. No gate may be skipped or self-approved.
+
+### 7.1 Story lifecycle — required status transitions
+
+Every story in `requirements/sprint-1-stories.json` must pass through these statuses in order:
+
+```
+todo  →  in_progress  →  done
+```
+
+- Set `"status": "in_progress"` in the JSON **before** presenting Gate 1.
+- Set `"status": "done"` in the JSON **only after** the human explicitly approves Gate 2.
+- Never skip directly from `todo` to `done`.
+
+### 7.2 Gate 1 — Plan approval (HUMAN MUST APPROVE)
+
+**Trigger:** Before writing any code for a story.
+
+**Orchestrator must:**
+1. Update story status to `in_progress` in `sprint-1-stories.json`.
+2. Update the story's `plan` task to `"status": "in_progress"`.
+3. Present the plan clearly: files to be created, logic decisions, dependencies.
+4. Output the exact phrase: **"Awaiting Gate 1 approval — please reply `approve` to proceed."**
+5. STOP. Do not generate any code until the human replies `approve`.
+
+**If the human replies with feedback instead of `approve`:** Revise the plan and re-present. Repeat until the human replies `approve`.
+
+**After human approves:**
+- Update the story's `plan` task to `"status": "done"`.
+- Proceed to code generation.
+
+### 7.3 Code generation
+
+After Gate 1 is approved:
+1. Generate all files defined in the plan.
+2. Update the story's `code` task to `"status": "done"`.
+3. Proceed immediately to the automated code review gate.
+
+### 7.3.1 Automated Gate — Code Review (Argus)
+
+**Trigger:** Immediately after code generation, before the build gate.
+
+**Orchestrator must:**
+1. Invoke `code-review-qa-agent` (Argus) on all files generated for this story.
+2. Argus checks: architecture decisions, acceptance criteria coverage, design principles, stack-specific rules.
+3. Present the Argus report to the human (severity-graded findings).
+4. If Argus reports **BLOCKER** findings: fix them, re-run Argus, repeat until no blockers remain.
+5. If Argus reports only MINOR/INFO findings or is clean: proceed to the build gate.
+
+**This gate is automated — no human reply is needed to proceed past it (unless blockers are found).**
+
+### 7.4 Gate 2 — Build & test gate (HUMAN MUST APPROVE TO MARK DONE)
+
+**Trigger:** After Argus code review passes (no blockers).
+
+**Orchestrator must:**
+1. Run the appropriate build/test command (`npm run build`, `npm test`, `ng build`, etc.).
+2. Update the story's `build` task to `"status": "done"` if the build passes, or `"status": "failed"` if it fails.
+3. Present the full build/test result to the human.
+4. If build FAILED: fix the errors, re-run, and present the result again. Repeat until passing.
+5. If build PASSED: output the exact phrase:
+   **"Build gate passed. Approve to mark S1-XX as DONE? Reply `approve` to confirm."**
+6. STOP. Do not mark the story done until the human replies `approve`.
+
+**After human approves:**
+- Update the story's `review` task to `"status": "done"`.
+- Update the story `"status"` to `"done"`.
+- Update `sprint-1-stories.json` immediately.
+- Then and only then: present Gate 1 plan for the next story.
+
+### 7.5 Self-approval is forbidden
+
+The Orchestrator Agent must NEVER:
+- Reply `approve` to its own gate.
+- Proceed past Gate 1 without a human `approve` reply.
+- Mark a story `done` without a human `approve` reply after Gate 2.
+- Skip a gate because the task "looks simple".
+- Batch multiple stories through gates without individual human approvals.
+- Skip the Argus code review gate (7.3.1) — it is mandatory for every story.
+
+### 7.6 Sprint board display
+
+After every story status change, output a sprint board summary in this format:
+
+```
+Sprint 1 — Invoice vs PO Matcher
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+S1-01  ✅ done          Match API endpoint
+S1-02  🔄 in_progress   Static JSON mock data
+S1-03  ⬜ todo          Line-item variance logic
+...
+```
+
+Use ✅ for done, 🔄 for in_progress, ⬜ for todo.
+
+### 7.7 Gate sequence summary (quick reference)
+
+```
+[Orchestrator sets story → in_progress]
+        ↓
+[Gate 1: Present plan]
+[OUTPUT: "Awaiting Gate 1 approval — please reply `approve` to proceed."]
+[STOP — wait for human]
+        ↓ (human replies: approve)
+[Generate code]
+        ↓
+[Gate 7.3.1 AUTOMATED: Run code-review-qa-agent (Argus)]
+[Present Argus report — fix any BLOCKER findings, re-run until clean]
+[No human reply needed unless blockers found]
+        ↓
+[Run build/tests]
+        ↓
+[Gate 2: Present build results]
+[OUTPUT: "Build gate passed. Approve to mark S1-XX as DONE? Reply `approve` to confirm."]
+[STOP — wait for human]
+        ↓ (human replies: approve)
+[Set story → done in JSON]
+[Display sprint board]
+[Present Gate 1 for next story]
+```

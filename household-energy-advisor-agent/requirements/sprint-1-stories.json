@@ -1,0 +1,359 @@
+[
+  {
+    "id": "S1-01",
+    "title": "Domain models — Pydantic schemas for household, appliances, and results",
+    "agent": "data-modeller-agent",
+    "story_points": 3,
+    "priority": 1,
+    "requires": [],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-INP-V-001, BR-INP-V-002, BR-INP-V-003, BR-INP-V-004, BR-INP-V-005. Create app/models/household.py with three Pydantic v2 BaseModel classes: HouseholdProfile (house_type enum, floor_area_sqft>0, num_bedrooms 1-10, num_floors>=1, city_tier enum, climate_zone enum with exact CLAUDE.md strings), OccupancyDetails (num_adults>=0, num_children>=0), ApplianceInventory (all appliance fields with range validators), BuildingEnvelope (insulation_quality, window_type, roof_type enums), RenewableAssets (has_solar_panels bool, solar_capacity_kWp conditional required). Create app/models/results.py with EnergyResult (gross_daily_kWh, adjusted_daily_kWh, net_grid_kWh, monthly_bill_Rs, per_appliance_breakdown dict), BenchmarkResult (percentile_rank 0-100, peer_average_kWh, peer_min_kWh, peer_max_kWh, peer_count, comparison_label), SolarScenario (capacity_kWp, capital_cost_Rs, annual_generation_kWh, annual_savings_Rs, payback_years, net_savings_25yr_Rs, annual_co2_offset_kg), Recommendation (title, condition_met bool, daily_saving_kWh, description). Use from __future__ import annotations and field_validator/model_validator for all cross-field constraints. Schema-as-is — column names in CSV must match model field names exactly.",
+    "acceptance_criteria": [
+      "GIVEN a valid profile dict WHEN HouseholdProfile(**data) called THEN model instantiates without error",
+      "GIVEN num_bedrooms=0 WHEN HouseholdProfile instantiated THEN ValidationError raised with BEDROOMS_RANGE message",
+      "GIVEN num_bedrooms=11 WHEN HouseholdProfile instantiated THEN ValidationError raised with BEDROOMS_RANGE message",
+      "GIVEN climate_zone='Tropical' WHEN HouseholdProfile instantiated THEN ValidationError raised",
+      "GIVEN has_solar_panels=True and solar_capacity_kWp absent WHEN RenewableAssets instantiated THEN ValidationError raised with SOLAR_CAPACITY_REQUIRED",
+      "GIVEN has_solar_panels=False WHEN RenewableAssets instantiated THEN solar_capacity_kWp defaults to 0.0",
+      "GIVEN ac_star_rating=6 WHEN ApplianceInventory instantiated THEN ValidationError raised with STAR_RATING_RANGE",
+      "GIVEN all fields valid WHEN ApplianceInventory instantiated THEN model instantiates without error",
+      "GIVEN a SolarScenario WHEN inspected THEN all seven fields are present and typed correctly",
+      "GIVEN pytest tests run WHEN test_models.py executed THEN all tests pass"
+    ],
+    "br_source": ["BR-INP-V-001", "BR-INP-V-002", "BR-INP-V-003", "BR-INP-V-004", "BR-INP-V-005"],
+    "rule_source": ["FR-01", "FR-02", "FR-03", "FR-04", "FR-05"]
+  },
+  {
+    "id": "S1-02",
+    "title": "Constants module and energy calculation service",
+    "agent": "backend-codegen-agent",
+    "story_points": 3,
+    "priority": 2,
+    "requires": ["S1-01"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-CALC-C-001, BR-CALC-C-002, BR-CALC-C-003, BR-CALC-C-004, BR-CROSS-001. Create app/config/constants.py defining: CLIMATE_FACTORS dict (Hot & Humid=1.15, Hot & Dry=1.10, Composite=1.05, Temperate=1.00, Cold=1.08), INSULATION_FACTORS dict (Poor=1.15, Average=1.05, Good=1.00, Excellent=0.95), APPLIANCE_WATTS dict (reference wattages for all appliances in BR-CALC-C-001), DEFAULT_TARIFF_RS=8.0, SOLAR_COST_PER_KWP=50000, PEAK_SUN_HOURS=5, SOLAR_LIFETIME_YEARS=25, CO2_GRID_FACTOR=0.82. Create app/services/energy_calculator.py with pure functions: calculate_gross_consumption(appliances: ApplianceInventory) -> tuple[float, dict], apply_climate_adjustment(gross_kWh: float, climate_zone: str, insulation_quality: str) -> float, calculate_net_grid_draw(adjusted_kWh: float, solar_kWp: float) -> float, project_monthly_bill(net_daily_kWh: float, tariff: float = DEFAULT_TARIFF_RS) -> float. Service layer must have no LangChain or Streamlit imports.",
+    "acceptance_criteria": [
+      "GIVEN 1 LED bulb at 9W, 8 hrs/day WHEN calculate_gross_consumption called THEN LED contribution = 0.072 kWh/day",
+      "GIVEN 2 ACs at 2000W each, 8 hrs/day WHEN calculate_gross_consumption called THEN AC contribution = 32.0 kWh/day",
+      "GIVEN zero appliances WHEN calculate_gross_consumption called THEN result = 0.0 kWh/day",
+      "GIVEN gross=10.0, climate='Temperate', insulation='Good' WHEN apply_climate_adjustment called THEN result = 10.0",
+      "GIVEN gross=10.0, climate='Hot & Humid', insulation='Poor' WHEN apply_climate_adjustment called THEN result = 13.2225",
+      "GIVEN gross=10.0, climate='Cold', insulation='Excellent' WHEN apply_climate_adjustment called THEN result = 10.26",
+      "GIVEN unknown climate zone string WHEN apply_climate_adjustment called THEN ValueError raised",
+      "GIVEN adjusted=20.0, solar_kWp=3.0 WHEN calculate_net_grid_draw called THEN result = 5.0",
+      "GIVEN adjusted=10.0, solar_kWp=5.0 WHEN calculate_net_grid_draw called THEN result = 0.0 (not negative)",
+      "GIVEN net=10.0, tariff=8.0 WHEN project_monthly_bill called THEN result = 2400.0",
+      "GIVEN net=0.0 WHEN project_monthly_bill called THEN result = 0.0",
+      "GIVEN tariff not supplied WHEN project_monthly_bill called THEN default Rs 8/kWh applied",
+      "GIVEN constants.py WHEN inspected THEN no service module contains inline numeric literals for climate/insulation/solar factors"
+    ],
+    "br_source": ["BR-CALC-C-001", "BR-CALC-C-002", "BR-CALC-C-003", "BR-CALC-C-004", "BR-CROSS-001"],
+    "rule_source": ["FR-06", "FR-07", "FR-08", "FR-09"]
+  },
+  {
+    "id": "S1-03",
+    "title": "CSV data loader and benchmark service",
+    "agent": "backend-codegen-agent",
+    "story_points": 3,
+    "priority": 3,
+    "requires": ["S1-01"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-BENCH-C-001. Create app/data/csv_loader.py with a cached pandas loader: load_household_data() decorated with @st.cache_data that reads requirement/household_energy_requirement.csv and returns a DataFrame. Include a filter helper function filter_peers(df, house_type, climate_zone, num_bedrooms) -> DataFrame that applies: house_type match, climate_zone match, abs(num_bedrooms - input) <= 1. Create app/services/benchmark_service.py with benchmark_household(profile: HouseholdProfile, household_daily_kWh: float) -> BenchmarkResult. Use percentileofscore from scipy.stats or a pandas-based equivalent. Comparison label mapping: 0-25='Below average — very efficient', 26-50='Around average — slightly efficient', 51-75='Above average — room for improvement', 76-100='High consumer — significant savings potential'. Handle empty peer set gracefully (peer_count=0, all stats=0.0, label='Insufficient peer data'). No database — CSV only.",
+    "acceptance_criteria": [
+      "GIVEN house_type='Apartment', climate_zone='Temperate', num_bedrooms=2 WHEN benchmark_household called THEN peer_count > 0",
+      "GIVEN a household at the 80th percentile WHEN benchmark_household called THEN comparison_label = 'High consumer — significant savings potential'",
+      "GIVEN a household at the 20th percentile WHEN benchmark_household called THEN comparison_label = 'Below average — very efficient'",
+      "GIVEN no matching peers in dataset WHEN benchmark_household called THEN peer_count=0 and no exception raised",
+      "GIVEN benchmark query WHEN timed THEN completes within 2 seconds",
+      "GIVEN BenchmarkResult WHEN inspected THEN percentile_rank is between 0 and 100 inclusive",
+      "GIVEN BenchmarkResult WHEN inspected THEN peer_average_kWh, peer_min_kWh, peer_max_kWh all populated",
+      "GIVEN load_household_data called twice WHEN @st.cache_data active THEN CSV read only once (cache hit on second call)"
+    ],
+    "br_source": ["BR-BENCH-C-001"],
+    "rule_source": ["FR-10"]
+  },
+  {
+    "id": "S1-04",
+    "title": "Solar ROI service",
+    "agent": "backend-codegen-agent",
+    "story_points": 2,
+    "priority": 4,
+    "requires": ["S1-01", "S1-02"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-SOLAR-C-001, BR-SOLAR-C-002. Create app/services/solar_service.py with two pure functions: calculate_solar_roi(solar_kWp: float, tariff: float = DEFAULT_TARIFF_RS) -> SolarScenario and compare_solar_scenarios(tariff: float = DEFAULT_TARIFF_RS) -> list[SolarScenario]. Formulas from BR-SOLAR-C-001: capital_cost = kWp * 50000, annual_generation = kWp * 5 * 365, annual_savings = generation * tariff, payback = capital / savings, net_25yr = (savings * 25) - capital, co2_offset = generation * 0.82. compare_solar_scenarios must call calculate_solar_roi for exactly [1, 3, 5, 10] kWp and return list of four SolarScenario objects in that order. All constants imported from app/config/constants.py.",
+    "acceptance_criteria": [
+      "GIVEN solar_kWp=3.0, tariff=8.0 WHEN calculate_solar_roi called THEN capital_cost = 150000",
+      "GIVEN solar_kWp=3.0, tariff=8.0 WHEN calculate_solar_roi called THEN annual_generation = 5475.0 kWh",
+      "GIVEN solar_kWp=3.0, tariff=8.0 WHEN calculate_solar_roi called THEN annual_savings = 43800.0",
+      "GIVEN solar_kWp=3.0, tariff=8.0 WHEN calculate_solar_roi called THEN payback_years = 3.42 (rounded to 2dp)",
+      "GIVEN solar_kWp=3.0, tariff=8.0 WHEN calculate_solar_roi called THEN net_savings_25yr = 945000.0",
+      "GIVEN solar_kWp=3.0 WHEN calculate_solar_roi called THEN annual_co2_offset_kg = 4489.5",
+      "GIVEN compare_solar_scenarios called THEN exactly 4 SolarScenario objects returned",
+      "GIVEN compare_solar_scenarios called THEN capacities in result list are [1.0, 3.0, 5.0, 10.0] in order",
+      "GIVEN any scenario WHEN all fields inspected THEN all values are non-negative"
+    ],
+    "br_source": ["BR-SOLAR-C-001", "BR-SOLAR-C-002"],
+    "rule_source": ["FR-11"]
+  },
+  {
+    "id": "S1-05",
+    "title": "Recommendation service",
+    "agent": "backend-codegen-agent",
+    "story_points": 3,
+    "priority": 5,
+    "requires": ["S1-01", "S1-02"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-REC-C-001. Create app/services/recommendation_service.py with generate_recommendations(profile: HouseholdProfile, appliances: ApplianceInventory, adjusted_daily_kWh: float, tariff: float = DEFAULT_TARIFF_RS) -> list[Recommendation]. Evaluate all six rules from BR-REC-C-001: (1) LED switch if num_incandescent_bulbs>0, saving=(60-9)*count*hrs/1000; (2) AC thermostat +2C if num_ac_units>0, saving=0.06*AC_daily_kWh; (3) 5-star AC upgrade if AC present and star_rating<4, saving=wattage_diff*hrs/1000; (4) Solar water heater if water_heater_type='Electric Geyser', saving=0.70*WH_daily_kWh; (5) Improve insulation if insulation_quality in ['Poor','Average'], saving=0.10*adjusted_daily_kWh; (6) Rooftop solar if has_solar_panels=False, saving=compare_solar_scenarios()[1].annual_savings/365 (3 kWp scenario). Return only applicable recommendations (condition_met=True) sorted by daily_saving_kWh descending.",
+    "acceptance_criteria": [
+      "GIVEN 4 incandescent bulbs, 8 hrs/day WHEN recommendations generated THEN LED saving = 1.632 kWh/day",
+      "GIVEN AC star_rating=3 WHEN recommendations generated THEN 'Upgrade to 5-star AC' is in the list",
+      "GIVEN AC star_rating=5 WHEN recommendations generated THEN 'Upgrade to 5-star AC' is NOT in the list",
+      "GIVEN water_heater_type='Electric Geyser' WHEN recommendations generated THEN 'Install solar water heater' recommendation present",
+      "GIVEN insulation_quality='Poor' WHEN recommendations generated THEN 'Improve insulation' recommendation present",
+      "GIVEN insulation_quality='Good' WHEN recommendations generated THEN 'Improve insulation' recommendation absent",
+      "GIVEN has_solar_panels=False WHEN recommendations generated THEN 'Install rooftop solar' recommendation present",
+      "GIVEN recommendations list WHEN sorted THEN highest daily_saving_kWh item appears first",
+      "GIVEN no applicable rules WHEN recommendations generated THEN empty list returned (no exception)"
+    ],
+    "br_source": ["BR-REC-C-001"],
+    "rule_source": ["FR-12"]
+  },
+  {
+    "id": "S1-06",
+    "title": "LangChain @tool wrappers for all eight energy tools",
+    "agent": "backend-codegen-agent",
+    "story_points": 3,
+    "priority": 6,
+    "requires": ["S1-02", "S1-03", "S1-04", "S1-05"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-AGENT-W-001, BR-NF-001. Create four tool modules each wrapping service functions with @tool decorator from langchain_core.tools. app/tools/energy_tools.py: calculate_gross_consumption(appliances_json: str) -> str, apply_climate_adjustment(gross_kWh: float, climate_zone: str, insulation_quality: str) -> str, calculate_net_grid_draw(adjusted_kWh: float, solar_kWp: float) -> str, project_monthly_bill(net_daily_kWh: float, tariff: float = 8.0) -> str. app/tools/benchmark_tools.py: benchmark_household(profile_json: str, household_daily_kWh: float) -> str. app/tools/solar_tools.py: calculate_solar_roi(solar_kWp: float, tariff: float = 8.0) -> str, compare_solar_scenarios(tariff: float = 8.0) -> str. app/tools/recommendation_tools.py: generate_recommendations(profile_json: str, appliances_json: str, adjusted_daily_kWh: float, tariff: float = 8.0) -> str. All tools must have full docstrings (used by LLM for tool selection). All tools return JSON-serialisable strings. Tool function names use snake_case matching the names in CLAUDE.md Section 6.",
+    "acceptance_criteria": [
+      "GIVEN all tool modules WHEN imported THEN no ImportError raised",
+      "GIVEN calculate_gross_consumption tool WHEN called with valid appliances_json THEN returns JSON string with gross_kWh and per_appliance_breakdown",
+      "GIVEN benchmark_household tool WHEN called with valid profile_json and daily_kWh THEN returns JSON string with all BenchmarkResult fields",
+      "GIVEN compare_solar_scenarios tool WHEN called THEN returns JSON string containing four scenario objects",
+      "GIVEN generate_recommendations tool WHEN called THEN returns JSON string with sorted recommendation list",
+      "GIVEN each tool WHEN inspected THEN docstring is present and describes tool purpose (required for LLM tool selection)",
+      "GIVEN a tool call with invalid JSON input WHEN tool executed THEN error message string returned (not an unhandled exception)"
+    ],
+    "br_source": ["BR-AGENT-W-001", "BR-NF-001"],
+    "rule_source": ["FR-06", "FR-07", "FR-08", "FR-09", "FR-10", "FR-11", "FR-12", "NFR-01"]
+  },
+  {
+    "id": "S1-07",
+    "title": "LangGraph StateGraph agent and AgentState",
+    "agent": "backend-codegen-agent",
+    "story_points": 5,
+    "priority": 7,
+    "requires": ["S1-06"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-AGENT-W-001, BR-NF-001. Create app/agents/state.py with AgentState TypedDict containing messages: Annotated[list[BaseMessage], add_messages]. Create app/agents/energy_advisor.py with: (1) instantiate ChatOpenAI(model='gpt-4o') loaded via python-dotenv from .env OPENAI_API_KEY; (2) bind all eight tools to LLM via llm.bind_tools(tools); (3) build StateGraph(AgentState) with agent_node (calls LLM with current messages) and tools_node (ToolNode executing tool calls); (4) add conditional edge from agent_node: if last message has tool_calls -> tools_node, else -> END; (5) add edge tools_node -> agent_node; (6) compile to app and expose as energy_advisor_app. CLAUDE.md Section 6 topology must be followed exactly. Agent must be async-compatible (LangGraph async invocation).",
+    "acceptance_criteria": [
+      "GIVEN energy_advisor_app WHEN imported THEN no ImportError and app is a compiled LangGraph graph",
+      "GIVEN query 'calculate my energy consumption' with household data WHEN agent invoked THEN calculate_gross_consumption tool is called at least once",
+      "GIVEN query 'compare my usage to similar homes' WHEN agent invoked THEN benchmark_household tool is called",
+      "GIVEN query 'show me solar options' WHEN agent invoked THEN compare_solar_scenarios tool is called",
+      "GIVEN a tool result in message history WHEN agent_node re-invoked THEN LLM response incorporates tool output",
+      "GIVEN a simple greeting query WHEN agent invoked THEN graph terminates at END without invoking tools_node",
+      "GIVEN OPENAI_API_KEY missing from environment WHEN agent imported THEN clear error raised (not silent failure)",
+      "GIVEN agent invoked WHEN response measured THEN completes within 30 seconds under normal network conditions"
+    ],
+    "br_source": ["BR-AGENT-W-001", "BR-NF-001", "BR-NF-003"],
+    "rule_source": ["NFR-01", "NFR-06"]
+  },
+  {
+    "id": "S1-08",
+    "title": "Project scaffolding — requirements.txt, .env.example, and conftest.py",
+    "agent": "devops-config-agent",
+    "story_points": 1,
+    "priority": 8,
+    "requires": [],
+    "status": "todo",
+    "type": "chore",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: CLAUDE.md Section 2. Create requirements.txt listing all dependencies: python-dotenv, langchain>=0.3, langchain-openai>=0.2, langgraph>=0.2, openai, streamlit>=1.35, pandas, scipy, pydantic>=2.0. Create .env.example with OPENAI_API_KEY=your_key_here. Create .gitignore with .env entry. No test files required — testing is disabled for this project.",
+    "acceptance_criteria": [
+      "GIVEN requirements.txt WHEN pip install -r requirements.txt run THEN all packages install without conflict",
+      "GIVEN .env.example WHEN inspected THEN OPENAI_API_KEY placeholder is present",
+      "GIVEN .gitignore WHEN inspected THEN .env is listed (not .env.example)",
+      "GIVEN project root WHEN ls run THEN requirements.txt and .env.example are present"
+    ],
+    "br_source": ["BR-NF-005", "BR-NF-006"],
+    "rule_source": ["NFR-01"]
+  },
+  {
+    "id": "S1-10",
+    "title": "Streamlit multi-step input form",
+    "agent": "frontend-builder-agent",
+    "story_points": 5,
+    "priority": 10,
+    "requires": ["S1-01"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-UI-W-001, BR-CROSS-002. Create app/ui/input_form.py with render_input_form() function that implements a five-step Streamlit form using st.session_state for all state. Steps: (1) Home Profile — house_type selectbox, floor_area_sqft number_input, num_bedrooms slider 1-10, num_floors number_input, city_tier selectbox [Tier 1/Tier 2/Tier 3], climate_zone selectbox [exact CLAUDE.md strings]; (2) Occupancy — num_adults, num_children number_inputs; (3) Appliances — all appliance fields with conditional visibility (e.g. show fridge fields only if has_refrigerator checked); (4) Building Envelope — insulation_quality, window_type, roof_type selectboxes; (5) Renewable Assets — has_solar_panels checkbox with conditional solar_capacity, has_battery_storage with conditional battery_capacity. Include Next/Back navigation buttons. On final Submit: validate via Pydantic models and display st.error on ValidationError (no crash). Store populated HouseholdProfile in st.session_state['household_profile']. Default values: num_bedrooms=2, climate_zone='Composite', insulation_quality='Average', tariff=8.0.",
+    "acceptance_criteria": [
+      "GIVEN app loaded WHEN Step 1 rendered THEN all six profile fields displayed with selectboxes for enums",
+      "GIVEN Step 1 complete WHEN Next clicked THEN Step 2 occupancy form shown",
+      "GIVEN Step 5 complete WHEN Submit clicked THEN HouseholdProfile stored in st.session_state['household_profile']",
+      "GIVEN num_bedrooms outside 1-10 WHEN step submitted THEN st.error displayed with validation message (no Streamlit crash)",
+      "GIVEN has_refrigerator=False WHEN Step 3 rendered THEN fridge capacity and star rating fields are hidden",
+      "GIVEN app loaded fresh WHEN Step 1 inspected THEN num_bedrooms defaults to 2 and climate_zone defaults to Composite",
+      "GIVEN page refresh WHEN session_state cleared THEN no previously entered data visible (BR-CROSS-002)"
+    ],
+    "br_source": ["BR-UI-W-001", "BR-CROSS-002"],
+    "rule_source": ["FR-01", "FR-02", "FR-03", "FR-04", "FR-05", "NFR-04", "NFR-05"]
+  },
+  {
+    "id": "S1-11",
+    "title": "Streamlit results dashboard",
+    "agent": "frontend-builder-agent",
+    "story_points": 5,
+    "priority": 11,
+    "requires": ["S1-01", "S1-02", "S1-03", "S1-04", "S1-05"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-UI-W-002. Create app/ui/results_dashboard.py with render_results_dashboard(energy_result: EnergyResult, benchmark_result: BenchmarkResult, solar_scenarios: list[SolarScenario], recommendations: list[Recommendation]) function. Five sections: (1) Energy Breakdown — st.bar_chart or plotly bar chart of per_appliance_breakdown kWh/day, only non-zero appliances shown; (2) Monthly Bill — st.metric showing monthly_bill_Rs in Rs, delta vs peer average; (3) Peer Benchmarking — st.metric for percentile_rank, st.progress bar, peer stats table (avg/min/max/count), comparison_label; (4) Solar ROI Table — st.dataframe showing all four SolarScenario rows with columns: Capacity (kWp), Capital Cost (Rs), Payback (yrs), 25yr Net Savings (Rs), CO2 Offset/yr (kg); (5) Recommendations — st.expander or ranked list showing title, description, daily saving for each Recommendation. All monetary values formatted as Rs X,XX,XXX Indian number format.",
+    "acceptance_criteria": [
+      "GIVEN analysis results WHEN render_results_dashboard called THEN all five sections rendered without error",
+      "GIVEN energy breakdown WHEN rendered THEN only appliances with non-zero kWh/day have chart bars",
+      "GIVEN solar ROI table WHEN rendered THEN exactly 4 rows with capacities 1, 3, 5, 10 kWp",
+      "GIVEN recommendations WHEN rendered THEN items displayed in descending order of daily_saving_kWh",
+      "GIVEN monthly bill metric WHEN rendered THEN value formatted in Rs (not plain number)",
+      "GIVEN empty recommendations list WHEN rendered THEN 'No recommendations — your home is already efficient' message shown"
+    ],
+    "br_source": ["BR-UI-W-002"],
+    "rule_source": ["NFR-03"]
+  },
+  {
+    "id": "S1-12",
+    "title": "Streamlit conversational chat interface",
+    "agent": "frontend-builder-agent",
+    "story_points": 3,
+    "priority": 12,
+    "requires": ["S1-07"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-UI-W-003, BR-CROSS-002. Create app/ui/chat_interface.py with render_chat_interface(agent_app) function. Use st.chat_message and st.chat_input. Store conversation history in st.session_state['messages'] as list of dicts [{role: user/assistant, content: str}]. On user message: (1) append user message to session_state['messages']; (2) invoke energy_advisor_app with full message history as HumanMessage list; (3) extract final assistant response; (4) append to session_state['messages']; (5) re-render all messages in chronological order. No data written to disk. If household profile in session_state, inject it as context in the initial system message so the agent has the household data.",
+    "acceptance_criteria": [
+      "GIVEN chat interface WHEN user types 'What would I save switching to 5-star ACs?' THEN agent returns a savings estimate referencing tool output",
+      "GIVEN two questions asked WHEN third question sent THEN all six messages (3 user + 3 assistant) displayed in chronological order",
+      "GIVEN page refresh WHEN session cleared THEN st.session_state['messages'] is empty (no persistent storage)",
+      "GIVEN household profile in session_state WHEN chat query sent THEN agent response is contextualised to the household (not generic)",
+      "GIVEN LLM call takes >5s WHEN waiting THEN st.spinner shown during inference",
+      "GIVEN agent response received WHEN rendered THEN response shown in assistant chat bubble (not raw JSON)"
+    ],
+    "br_source": ["BR-UI-W-003", "BR-CROSS-002"],
+    "rule_source": ["NFR-02", "NFR-05"]
+  },
+  {
+    "id": "S1-13",
+    "title": "Streamlit main entry point — integration wiring",
+    "agent": "integration-wiring-agent",
+    "story_points": 3,
+    "priority": 13,
+    "requires": ["S1-10", "S1-11", "S1-12"],
+    "status": "todo",
+    "type": "feature",
+    "migration_path": "greenfield_python",
+    "tasks": [
+      {"name": "plan",   "status": "todo"},
+      {"name": "code",   "status": "todo"},
+      {"name": "build",  "status": "todo"},
+      {"name": "review", "status": "todo"}
+    ],
+    "notes": "Source: BR-UI-W-001, BR-UI-W-002, BR-UI-W-003. Create app/main.py as the Streamlit entry point. Wire together all UI components: (1) page config (st.set_page_config title='Household Energy Advisor', layout='wide'); (2) sidebar or tab navigation: 'Input Profile', 'Analysis', 'Chat'; (3) Input Profile tab: render_input_form() — on form submit, call all service functions in sequence: calculate_gross_consumption -> apply_climate_adjustment -> calculate_net_grid_draw -> project_monthly_bill -> benchmark_household -> compare_solar_scenarios -> generate_recommendations, store all results in st.session_state; (4) Analysis tab: render_results_dashboard() with results from session_state — show placeholder message if profile not yet submitted; (5) Chat tab: render_chat_interface(energy_advisor_app). All imports must load dotenv first. Verify .env loading (OPENAI_API_KEY). No global mutable state — all state via st.session_state.",
+    "acceptance_criteria": [
+      "GIVEN app launched via 'streamlit run app/main.py' WHEN browser opens THEN three tabs/sections displayed without error",
+      "GIVEN household profile submitted on Input tab WHEN Analysis tab opened THEN all five dashboard sections populated with computed results",
+      "GIVEN Analysis tab WHEN opened before profile submitted THEN 'Please complete the household profile first' placeholder shown",
+      "GIVEN Chat tab WHEN household profile in session_state THEN chat queries return household-contextualised responses",
+      "GIVEN OPENAI_API_KEY missing from .env WHEN app starts THEN clear error message shown (not a Python traceback)",
+      "GIVEN page refresh WHEN session cleared THEN app returns to initial state with empty form and empty dashboard (BR-CROSS-002)"
+    ],
+    "br_source": ["BR-UI-W-001", "BR-UI-W-002", "BR-UI-W-003", "BR-CROSS-002"],
+    "rule_source": ["NFR-01", "NFR-02", "NFR-03", "NFR-04", "NFR-05"]
+  }
+]

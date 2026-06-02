@@ -1,0 +1,23 @@
+# Household Energy Advisor Agent — Python dependencies
+# Install with: pip install -r requirements.txt
+
+# Agent framework
+langchain>=0.3,<1.0
+langchain-openai>=0.2,<1.0
+langgraph>=0.2,<1.0
+
+# LLM provider
+openai>=1.30,<2.0
+
+# UI
+streamlit>=1.35,<2.0
+
+# Data processing
+pandas>=2.0,<3.0
+scipy>=1.11,<2.0
+
+# Domain models / validation
+pydantic>=2.0,<3.0
+
+# Environment variable loading
+python-dotenv>=1.0,<2.0
